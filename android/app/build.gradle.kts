@@ -5,7 +5,11 @@ plugins {
 }
 
 android {
+<<<<<<< HEAD
     namespace = "com.beatroyale.beat_royale_mobile"
+=======
+    namespace = "com.sonora.beat_royale"
+>>>>>>> ac9605bb2c296b2694ea0e98e5c569b7d0b2611f
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -16,7 +20,11 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+<<<<<<< HEAD
         applicationId = "com.beatroyale.beat_royale_mobile"
+=======
+        applicationId = "com.sonora.beat_royale"
+>>>>>>> ac9605bb2c296b2694ea0e98e5c569b7d0b2611f
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

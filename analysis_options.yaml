@@ -13,6 +13,10 @@ analyzer:
   exclude:
     - build/**
     - android/**
+<<<<<<< HEAD
+=======
+    - third_party/**
+>>>>>>> ac9605bb2c296b2694ea0e98e5c569b7d0b2611f
 
 linter:
   # The lint rules applied to this project can be customized in the
