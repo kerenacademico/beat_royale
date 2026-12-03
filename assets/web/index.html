@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#090b13" />
+    <meta name="description" content="Beat Royale: combate urbano musical en tercera persona." />
+    <title>Beat Royale — Arena 3D</title>
+    <script defer src="./assets/beat-royale.js"></script>
+  </head>
+  <body>
+    <div id="game"></div>
+    <div class="vignette"></div>
+    <div class="rotate-hint"><strong>GIRA TU DISPOSITIVO</strong><span>Beat Royale se juega en horizontal</span></div>
+
+    <main id="lobby" class="lobby">
+      <header class="brand">
+        <div class="brand-mark">BR<span>♫</span></div>
+        <div><p class="eyebrow">MODO DE COMBATE MUSICAL</p><h1>BEAT <b>ROYALE</b></h1></div>
+      </header>
+      <section class="lobby-panel">
+        <div class="lobby-heading"><p class="eyebrow">ELIGE TU ESCENARIO</p><span class="live-dot">● EN LÍNEA · PRÁCTICA LOCAL</span></div>
+        <div class="mode-grid">
+          <button class="mode-card selected" id="mode-survive" data-mode="survive">
+            <img src="./assets/images/ui/backgrounds/battle_map_ground.jpg" alt="" />
+            <span class="mode-tag">01 / SUPERVIVENCIA</span><strong>SOBREVIVIR</strong>
+            <small>Salta desde la tarima. Busca instrumentos. La zona se cierra.</small>
+          </button>
+          <button class="mode-card" id="mode-duel" data-mode="duel">
+            <img src="./assets/images/ui/backgrounds/arena_track_bg.jpg" alt="" />
+            <span class="mode-tag">02 / ESCUADRAS</span><strong>DUELO DE BANDAS</strong>
+            <small>4 contra 4 · tienda musical · primero en ganar 3 rondas.</small>
+          </button>
+        </div>
+        <div class="loadout-row">
+          <div class="loadout-title"><p class="eyebrow">TU ESTILO</p><span>ASPECTO VISUAL</span></div>
+          <div class="style-cards">
+            <button class="style-card active" data-style="outfit_street_neon.jpg"><img src="./assets/images/ui/wardrobe/outfit_street_neon.jpg" alt="Street Neon" /><span>STREET NEON</span></button>
+            <button class="style-card" data-style="outfit_cyber_runner.jpg"><img src="./assets/images/ui/wardrobe/outfit_cyber_runner.jpg" alt="Cyber Runner" /><span>CYBER RUNNER</span></button>
+            <button class="style-card" data-style="outfit_night_dj.jpg"><img src="./assets/images/ui/wardrobe/outfit_night_dj.jpg" alt="Night DJ" /><span>NIGHT DJ</span></button>
+            <button class="style-card" data-style="acc_headphones.jpg"><img src="./assets/images/ui/wardrobe/acc_headphones.jpg" alt="Auriculares" /><span>AURICULARES</span></button>
+            <button class="style-card" data-style="acc_visor_pulse.jpg"><img src="./assets/images/ui/wardrobe/acc_visor_pulse.jpg" alt="Visor Pulse" /><span>VISOR PULSE</span></button>
+          </div>
+        </div>
+        <div class="lobby-footer">
+          <div class="model-state"><span class="pulse-dot"></span><span id="model-status">Preparando avatar 3D…</span></div>
+          <button id="play-button" class="primary-button">ENTRAR A LA ARENA <span>↗</span></button>
+        </div>
+      </section>
+      <footer class="lobby-footnote"><span>01 — 12</span><span>ARMA TU RITMO. DOMINA LA ARENA.</span><img src="./assets/images/ui/badges/icono12.png" alt="" /></footer>
+    </main>
+
+    <section id="hud" class="hud hidden" aria-label="Interfaz de partida">
+      <header class="top-hud">
+        <button id="pause-button" class="hud-icon" aria-label="Pausar">Ⅱ</button>
+        <div class="match-info"><b id="mode-label">SOBREVIVIR</b><span id="match-status">TARIMA AÉREA · PREPÁRATE</span></div>
+        <div class="vitals">
+          <div class="vital"><span>HP</span><div class="meter"><i id="hp-fill"></i></div><b id="hp-value">100</b></div>
+          <div class="vital shield-vital"><span>ESCUDO</span><div class="meter"><i id="shield-fill"></i></div><b id="shield-value">50</b></div>
+        </div>
+        <div class="team-score"><span id="score-label">VIVOS</span><b id="score-value">13</b><small id="round-money"></small></div>
+        <div class="safe-clock"><span class="safe-dot"></span><div><b id="safe-label">ZONA SEGURA</b><small id="safe-timer">FASE 1 · 00:35</small></div></div>
+        <button id="exit-button" class="hud-icon exit-icon" aria-label="Salir">×</button>
+      </header>
+      <div class="aim-info"><span>ZONA DE IMPACTO</span><b id="aim-zone">AUTO · TORSO</b></div>
+      <div class="weapon-panel"><span class="panel-label">INSTRUMENTOS</span><span id="held-instrument" class="held-instrument"></span><div id="weapon-slots" class="weapon-slots"></div></div>
+      <div id="crosshair" class="crosshair"><i></i><b></b><i></i><em></em><i></i><b></b><i></i></div>
+      <div id="floating-hits" class="floating-hits"></div>
+      <div id="damage-flash" class="damage-flash"></div>
+      <canvas id="minimap" width="180" height="180" aria-label="Minimapa"></canvas>
+      <div class="map-caption"><span class="map-player-dot"></span> ARENA · 120 M</div>
+
+      <div id="joystick" class="joystick"><div class="joystick-ring"><div id="joystick-knob"></div></div><span>MOVER</span></div>
+      <button id="sprint-button" class="circle-control sprint-control"><span>»</span><small>CORRER</small></button>
+      <div class="right-controls">
+        <div class="utility-controls">
+          <button id="weapon-1" class="circle-control weapon-key"><b>1</b><small>ARMA</small></button>
+          <button id="weapon-2" class="circle-control weapon-key"><b>2</b><small>ARMA</small></button>
+          <button id="interact-button" class="circle-control interact-control"><b>↥</b><small>RECOGER</small></button>
+          <button id="drop-button" class="circle-control drop-control"><b>↧</b><small>SOLTAR</small></button>
+        </div>
+        <button id="crouch-button" class="circle-control crouch-control"><span>⌄</span><small>AGACHAR</small></button>
+        <button id="jump-button" class="circle-control jump-control"><span>↑</span><small>SALTAR</small></button>
+        <button id="fire-button" class="fire-button"><span class="fire-reticle">⊕</span><b>DISPARAR</b></button>
+      </div>
+      <div id="toast" class="toast"></div>
+      <div id="shop" class="modal hidden">
+        <div class="modal-card shop-card">
+          <p class="eyebrow">PUESTO DE AUDIO · RONDA <b id="shop-round">1</b></p>
+          <h2>TIENDA MUSICAL</h2>
+          <p class="modal-copy">Compra un instrumento o escudo antes del combate.</p>
+          <p id="shop-equipped" class="shop-equipped"></p>
+          <div id="shop-items" class="shop-items"></div>
+          <div class="shop-footer"><span>MONEDAS <b id="shop-money">500</b></span><button id="shop-start" class="primary-button">COMENZAR RONDA <span>↗</span></button></div>
+          <p id="shop-message" class="shop-message">EQUIPA TU SONIDO · PRIMERO A 3 RONDAS</p>
+        </div>
+      </div>
+      <div id="pause-modal" class="modal hidden">
+        <div class="modal-card pause-card"><p class="eyebrow">PAUSA</p><h2>RESPIRA EL BEAT</h2><button id="resume-button" class="primary-button">VOLVER A LA PARTIDA</button><button id="pause-exit" class="secondary-button">VOLVER AL LOBBY</button></div>
+      </div>
+      <div id="result-modal" class="modal hidden">
+        <div class="modal-card result-card"><p id="result-eyebrow" class="eyebrow">FIN DE PARTIDA</p><h2 id="result-title">VICTORIA</h2><p id="result-copy"></p><button id="result-button" class="primary-button">VOLVER AL LOBBY</button></div>
+      </div>
+      <div id="orientation-toast" class="orientation-toast">MEJOR EXPERIENCIA EN HORIZONTAL</div>
+      <div id="mobile-look-zone" class="mobile-look-zone" aria-hidden="true"></div>
+    </section>
+  </body>
+</html>
