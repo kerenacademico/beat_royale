@@ -3,6 +3,7 @@ class Track {
   final String title;
   final String artist;
   final String assetPath;
+  final String coverAsset;
   final double bpm;
   final int durationMs;
 
@@ -11,6 +12,7 @@ class Track {
     required this.title,
     required this.artist,
     required this.assetPath,
+    required this.coverAsset,
     required this.bpm,
     required this.durationMs,
   });

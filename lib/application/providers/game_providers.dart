@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/assets/game_assets.dart';
 import '../../domain/entities/avatar_loadout.dart';
 import '../../domain/entities/beat_note.dart';
 import '../../domain/entities/track.dart';
@@ -13,16 +14,18 @@ final tracksProvider = Provider<List<Track>>((ref) {
       title: 'Neon Pulse',
       artist: 'Sonora Lab',
       assetPath: 'assets/audio/tracks/neon_pulse.mp3',
+      coverAsset: GameAssets.neonPulseCover,
       bpm: 128,
-      durationMs: 90000,
+      durationMs: 173531,
     ),
     Track(
       id: 'midnight_drift',
       title: 'Midnight Drift',
       artist: 'Beat Royale OST',
       assetPath: 'assets/audio/tracks/midnight_drift.mp3',
+      coverAsset: GameAssets.midnightDriftCover,
       bpm: 140,
-      durationMs: 105000,
+      durationMs: 175230,
     ),
   ];
 });
@@ -44,7 +47,7 @@ class AvatarLoadoutNotifier extends Notifier<AvatarLoadout> {
   @override
   AvatarLoadout build() {
     return const AvatarLoadout(
-      baseModelAsset: 'assets/models/avatar/base/avatar_base.glb',
+      baseModelAsset: GameAssets.avatar,
       outfitId: 'street_neon',
       accessoryId: 'visor_pulse',
       idleAnimation: 'Idle',
@@ -74,13 +77,16 @@ class MatchController extends Notifier<MatchSnapshot> {
   @override
   MatchSnapshot build() {
     final track = ref.watch(selectedTrackProvider);
-    _engine = RhythmMatchEngine(initialNotes: _notesFor(track));
+    _engine = RhythmMatchEngine(initialNotes: _notesFor(track), bpm: track.bpm);
     return _engine.state;
   }
 
-  void beginMatch() {
+  void beginMatch({int? durationMs}) {
     final track = ref.read(selectedTrackProvider);
-    _engine = RhythmMatchEngine(initialNotes: _notesFor(track));
+    _engine = RhythmMatchEngine(
+      initialNotes: _notesFor(track, durationMs: durationMs),
+      bpm: track.bpm,
+    );
     state = _engine.state;
   }
 
@@ -96,12 +102,13 @@ class MatchController extends Notifier<MatchSnapshot> {
     state = _engine.completeMatch();
   }
 
-  List<BeatNote> _notesFor(Track track) {
+  List<BeatNote> _notesFor(Track track, {int? durationMs}) {
     final firstBeatMs = (track.msPerBeat * 2).round();
-    final noteCount = ((track.durationMs - firstBeatMs) / track.msPerBeat)
-        .floor()
-        .clamp(0, 10000)
-        .toInt();
+    final noteCount =
+        (((durationMs ?? track.durationMs) - firstBeatMs) / track.msPerBeat)
+            .floor()
+            .clamp(0, 10000)
+            .toInt();
 
     return List.generate(noteCount, (index) {
       return BeatNote(

@@ -1,3 +1,5 @@
+enum AvatarActionState { idle, running, jumping, crouching, firing }
+
 class AvatarLoadout {
   final String baseModelAsset;
   final String outfitId;

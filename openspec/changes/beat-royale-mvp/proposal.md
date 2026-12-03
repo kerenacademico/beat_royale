@@ -1,14 +1,18 @@
-# Propuesta: Beat Royale (MVP)
+# Propuesta: Beat Fire Royale — shooter musical local
 
 ## Resumen
-Juego musical de supervivencia tipo *Beat Royale* para Android (APK) con estética urbana oscura y neón inspirada en *Free Fire*, donde el jugador compite al ritmo de la música manteniendo viva su barra de supervivencia a lo largo de las ondas de una pista.
+Evolucionar el prototipo de ritmo a un shooter táctico local de acción. Los instrumentos son armas, los disparos no requieren leer notas, y dos modos se juegan contra bots. La implementación actual es 2.5D dentro de Flutter: conserva el GLB como avatar 3D visible y declara puertos para identidad y salas remotas, sin afirmar que hay un runtime TPS, OAuth o PVP desplegado.
 
-## Pantallas y alcance del MVP
-1. **Home Player:** Lobby principal con avatar 3D en escena, reproductor/selector de pistas con BPM, acceso al Camerino y botón para iniciar partida.
-2. **Avatar Wardrobe (Camerino 3D):** Visualización del avatar 3D `.glb` con cambio modular de cosméticos/atuendos y animaciones.
-3. **Battle Arena:** Motor rítmico sincronizado por posición de audio en milisegundos y BPM, carriles/notas de ritmo, combo, puntuación y barra de vida/supervivencia por ondas.
-4. **Results:** Resumen de partida (puntaje, precisión/combo, onda alcanzada y victoria o eliminación) con opción de reintentar o volver al Home.
+## Alcance
+1. Catálogo de guitarra sónica, bajo pesado, sintetizador francotirador y percusión táctica con cadencia, alcance, daño y radio distintos.
+2. Daño por impacto: cabeza 2.0x, torso 1.0x y extremidades 0.75x; bajo/percusiones aplican daño de área y la percusión ralentiza.
+3. Movimiento táctil con joystick, carrera, salto, agacharse, retícula con asistencia y slots para equipar/soltar loot.
+4. Duelo de Bandas 4v4 con bots, tienda antes de cada ronda, economía de ronda y victoria al alcanzar tres rondas.
+5. Sobrevivir con entrada desde escenario aéreo, bots, loot, inventario, minimapa, zona segura por fases y daño/alerta de bajo fuera de zona.
+6. Motor puro en Dart, perfil invitado local y puertos de aplicación para identidad y salas; el gateway local rellena la partida con bots.
 
-## Fuera de alcance en este MVP
-- Multijugador en red en tiempo real (se prioriza la experiencia local y motor rítmico sólido).
-- Compras reales con dinero o backend complejo en la primera versión.
+## Assets y límites
+- Avatar: `assets/models/avatar/base/avatar_base.glb`; se conserva el renderizador 3D. El modelo actual no expone clips de animación ni materiales de cosméticos, así que las acciones se representan sin sustituir el avatar por recortes 2D.
+- Se reutilizan fondos, carátulas, badges y pistas ya registradas.
+- La música es ambiente opcional; no gobierna la cadencia ni la precisión de los disparos.
+- No forma parte de este cambio un runtime TPS 3D, autenticación Google configurada, transporte PVP ni backend real. Los puertos permiten añadirlos sin acoplar la UI o las reglas.

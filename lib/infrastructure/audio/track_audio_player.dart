@@ -12,8 +12,9 @@ class TrackAudioPlayer {
   Duration get position => _player.position;
   bool get isPlaying => _player.playing;
 
-  Future<void> loadTrack(Track track) async {
-    await _player.setAsset(track.assetPath);
+  Future<Duration?> loadTrack(Track track) async {
+    await _player.stop();
+    return _player.setAsset(track.assetPath);
   }
 
   Future<void> play() => _player.play();

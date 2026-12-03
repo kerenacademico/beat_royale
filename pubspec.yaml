@@ -1,5 +1,5 @@
 name: beat_royale
-description: "A new Flutter project."
+description: "Rhythm survival battles in Beat Fire Royale."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -66,13 +66,33 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/models/avatar/base/
+    - assets/models/avatar/base/avatar_base.glb
     - assets/models/avatar/outfits/
     - assets/models/avatar/accessories/
     - assets/models/arenas/
     - assets/audio/tracks/
     - assets/audio/sfx/
-    - assets/images/ui/
+    - assets/images/ui/backgrounds/lobby_stage_bg.jpg
+    - assets/images/ui/backgrounds/arena_track_bg.jpg
+    - assets/images/ui/tracks/track_neon_pulse.jpg
+    - assets/images/ui/tracks/track_midnight_drift.jpg
+    - assets/images/ui/wardrobe/outfit_street_neon.jpg
+    - assets/images/ui/wardrobe/outfit_cyber_runner.jpg
+    - assets/images/ui/wardrobe/outfit_night_dj.jpg
+    - assets/images/ui/wardrobe/acc_visor_pulse.jpg
+    - assets/images/ui/wardrobe/acc_headphones.jpg
+    - assets/images/ui/badges/icono1.png
+    - assets/images/ui/badges/icono2.png
+    - assets/images/ui/badges/icono3.png
+    - assets/images/ui/badges/icono4.png
+    - assets/images/ui/badges/icono5.png
+    - assets/images/ui/badges/icono6.jpg
+    - assets/images/ui/badges/icono7.png
+    - assets/images/ui/badges/icono8.png
+    - assets/images/ui/badges/icono9.png
+    - assets/images/ui/badges/icono10.jpg
+    - assets/images/ui/badges/icono11.png
+    - assets/images/ui/badges/icono12.png
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

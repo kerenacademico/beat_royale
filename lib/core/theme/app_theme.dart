@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 class AppColors {
-  static const background = Color(0xFF0A0B10);
-  static const surface = Color(0xFF141724);
-  static const surfaceElevated = Color(0xFF1D2235);
+  static const background = Color(0xFF090B10);
+  static const surface = Color(0xFF121622);
+  static const surfaceElevated = Color(0xFF1A2030);
   static const neonCyan = Color(0xFF00F5D4);
   static const neonMagenta = Color(0xFFFF2A85);
   static const neonAmber = Color(0xFFFFB703);

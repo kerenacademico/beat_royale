@@ -1,8 +1,10 @@
-# Tareas de Implementación: Beat Royale MVP
+# Tareas: Beat Fire Royale — shooter musical local
 
-- [ ] Crear tema oscuro neón en `lib/core/theme/` y navegación base con `go_router`.
-- [ ] Definir entidades puras (`Track`, `BeatNote`, `AvatarLoadout`, `MatchResult`) en `lib/domain/entities/`.
-- [ ] Implementar motor rítmico puro en `lib/application/game_engine/` (ventanas Perfect/Good/Miss, combo, daño/curación y escalado por ondas).
-- [ ] Conectar `just_audio` en `lib/infrastructure/audio/` y persistencia de loadout/récords en `lib/infrastructure/storage/`.
-- [ ] Construir `HomePlayerScreen`, `AvatarWardrobeScreen`, `BattleArenaScreen` y `ResultsScreen` conectadas con Riverpod.
-- [ ] Integrar el modelo `.glb` con `flutter_3d_controller` en `lib/presentation/widgets/avatar_3d/` y probar compilación de APK en Android.
+- [x] Definir el cambio de juego rítmico a shooter musical 2.5D y sus límites de runtime/avatar.
+- [x] Crear entidades de dominio y catálogo de instrumentos con daños por hitbox.
+- [x] Implementar motor puro de movimiento, disparos, bots, inventario y zona.
+- [x] Implementar Duelo 4v4, tienda por ronda y condición de 3 victorias.
+- [x] Implementar Sobrevivir, salto desde escenario aéreo, loot, minimapa y zona de bajo.
+- [x] Añadir puertos de identidad/salas y adaptadores locales de invitado/bots.
+- [x] Rediseñar lobby, tienda y HUD táctil sin reemplazar el avatar GLB por arte 2D.
+- [x] Añadir pruebas focalizadas para reglas/edge cases; ejecutar tests, `flutter analyze` y build Android.
