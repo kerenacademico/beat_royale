@@ -8,6 +8,8 @@ class CombatEngine {
   static const int _zoneIntervalMs = 25000;
   static const double _minimumZoneRadius = 16;
   static const double _botDamageScale = 0.22;
+  static const int _weaponSlotCount = 2;
+  static const double _actorCollisionRadius = 1.35;
 
   final GameMode mode;
   final String roomId;
@@ -88,7 +90,18 @@ class CombatEngine {
     if (_phase != BattlePhase.shop) return false;
     final player = _player;
     final spec = instrumentCatalog[kind]!;
-    if (player.weapons.contains(kind) || _credits < spec.price) return false;
+    if (player.weapons.contains(kind)) {
+      _publish('${spec.name} YA EQUIPADO');
+      return false;
+    }
+    if (player.weapons.length >= _weaponSlotCount) {
+      _publish('2 RANURAS OCUPADAS · CAMBIA EQUIPO EN PARTIDA');
+      return false;
+    }
+    if (_credits < spec.price) {
+      _publish('CRÉDITOS INSUFICIENTES');
+      return false;
+    }
     _credits -= spec.price;
     _replaceActor(
       player.copyWith(weapons: [...player.weapons, kind], equippedWeapon: kind),
@@ -181,7 +194,22 @@ class CombatEngine {
     } else {
       final weapon = item.weapon!;
       final inventory = [..._player.weapons];
-      if (!inventory.contains(weapon)) inventory.add(weapon);
+      if (!inventory.contains(weapon)) {
+        if (inventory.length >= _weaponSlotCount) {
+          final replaced = _player.equippedWeapon;
+          inventory.remove(replaced);
+          _loot.add(
+            LootDrop(
+              id: 'drop-${_eventSequence + 1}',
+              kind: LootKind.instrument,
+              weapon: replaced,
+              x: _player.x,
+              y: _player.y,
+            ),
+          );
+        }
+        inventory.add(weapon);
+      }
       _replaceActor(
         _player.copyWith(weapons: inventory, equippedWeapon: weapon),
       );
@@ -218,6 +246,9 @@ class CombatEngine {
           final inRange =
               _distance(player.x, player.y, actor.x, actor.y) <= weapon.range;
           if (!inRange) return false;
+          if (weapon.splashRadius == 0 && !_hasClearShot(player, actor)) {
+            return false;
+          }
           if (weapon.splashRadius > 0) {
             return _distance(impactX, impactY, actor.x, actor.y) <=
                 weapon.splashRadius + 2;
@@ -318,18 +349,108 @@ class CombatEngine {
     var speed = player.isCrouching ? 10.0 : (running ? 29.0 : 19.0);
     if (player.slowRemainingMs > 0) speed *= 0.55;
     final seconds = deltaMs / 1000;
+    final deltaX = normalizedX * speed * seconds;
+    final deltaY = normalizedY * speed * seconds;
+    final nextPosition = _moveAroundObstacles(player, deltaX, deltaY);
+    if (nextPosition == null) return;
     _replaceActor(
       player.copyWith(
-        x: (player.x + normalizedX * speed * seconds).clamp(
-          2.0,
-          _mapSize - 2.0,
-        ),
-        y: (player.y + normalizedY * speed * seconds).clamp(
-          2.0,
-          _mapSize - 2.0,
-        ),
+        x: nextPosition.$1,
+        y: nextPosition.$2,
+        heading: math.atan2(normalizedY, normalizedX),
       ),
     );
+  }
+
+  (double, double)? _moveAroundObstacles(
+    Combatant actor,
+    double deltaX,
+    double deltaY,
+  ) {
+    final targetX = (actor.x + deltaX).clamp(2.0, _mapSize - 2.0).toDouble();
+    final targetY = (actor.y + deltaY).clamp(2.0, _mapSize - 2.0).toDouble();
+    final candidates =
+        <(double, double)>[
+              (targetX, targetY),
+              (targetX, actor.y),
+              (actor.x, targetY),
+              (actor.x - deltaY, actor.y + deltaX),
+              (actor.x + deltaY, actor.y - deltaX),
+            ]
+            .where(
+              (point) => _canTraverse(actor.x, actor.y, point.$1, point.$2),
+            )
+            .toList();
+    if (candidates.isEmpty) return null;
+    candidates.sort(
+      (a, b) => _distance(
+        a.$1,
+        a.$2,
+        targetX,
+        targetY,
+      ).compareTo(_distance(b.$1, b.$2, targetX, targetY)),
+    );
+    return candidates.first;
+  }
+
+  bool _canOccupy(double x, double y) {
+    if (x < 2 || x > _mapSize - 2 || y < 2 || y > _mapSize - 2) {
+      return false;
+    }
+    return arenaObstacles.every(
+      (obstacle) =>
+          _distance(x, y, obstacle.x, obstacle.y) >=
+          obstacle.collisionRadius + _actorCollisionRadius,
+    );
+  }
+
+  bool _canTraverse(double fromX, double fromY, double toX, double toY) {
+    if (!_canOccupy(toX, toY)) return false;
+    final deltaX = toX - fromX;
+    final deltaY = toY - fromY;
+    final lengthSquared = deltaX * deltaX + deltaY * deltaY;
+    for (final obstacle in arenaObstacles) {
+      final clearance = obstacle.collisionRadius + _actorCollisionRadius;
+      final startDistance = _distance(fromX, fromY, obstacle.x, obstacle.y);
+      if (startDistance < clearance) {
+        final endDistance = _distance(toX, toY, obstacle.x, obstacle.y);
+        if (endDistance < startDistance) return false;
+        continue;
+      }
+      if (lengthSquared == 0) continue;
+      final projection =
+          (((obstacle.x - fromX) * deltaX) + ((obstacle.y - fromY) * deltaY)) /
+          lengthSquared;
+      final t = projection.clamp(0.0, 1.0);
+      final closestX = fromX + t * deltaX;
+      final closestY = fromY + t * deltaY;
+      if (_distance(closestX, closestY, obstacle.x, obstacle.y) < clearance) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  bool _hasClearShot(Combatant source, Combatant target) {
+    final directionX = target.x - source.x;
+    final directionY = target.y - source.y;
+    final lengthSquared = directionX * directionX + directionY * directionY;
+    if (lengthSquared == 0) return true;
+
+    for (final obstacle in arenaObstacles) {
+      final projection =
+          (((obstacle.x - source.x) * directionX) +
+              ((obstacle.y - source.y) * directionY)) /
+          lengthSquared;
+      if (projection <= 0 || projection >= 1) continue;
+      final closestX = source.x + projection * directionX;
+      final closestY = source.y + projection * directionY;
+      if (_distance(closestX, closestY, obstacle.x, obstacle.y) <
+          obstacle.collisionRadius) {
+        return false;
+      }
+    }
+    return true;
   }
 
   void _thinkBots() {
@@ -351,27 +472,37 @@ class CombatEngine {
       final opponent = target.first;
       final weapon = instrumentCatalog[bot.equippedWeapon]!;
       final distance = _distance(bot.x, bot.y, opponent.x, opponent.y);
+      final heading = math.atan2(opponent.y - bot.y, opponent.x - bot.x);
+      var firingBot = bot;
       if (distance > weapon.range * 0.65) {
         final step = math.min(2.2, distance);
-        _replaceActor(
-          bot.copyWith(
-            x: (bot.x + (opponent.x - bot.x) / distance * step).clamp(
-              2.0,
-              _mapSize - 2.0,
-            ),
-            y: (bot.y + (opponent.y - bot.y) / distance * step).clamp(
-              2.0,
-              _mapSize - 2.0,
-            ),
-          ),
+        final nextPosition = _moveAroundObstacles(
+          bot,
+          (opponent.x - bot.x) / distance * step,
+          (opponent.y - bot.y) / distance * step,
         );
+        if (nextPosition != null) {
+          firingBot = bot.copyWith(
+            x: nextPosition.$1,
+            y: nextPosition.$2,
+            heading: heading,
+          );
+          _replaceActor(firingBot);
+        }
+      } else {
+        firingBot = bot.copyWith(heading: heading);
+        _replaceActor(firingBot);
       }
       final nextShot = _nextShotAtMs[bot.id] ?? 0;
-      if (distance > weapon.range || _elapsedMs < nextShot) continue;
+      if (distance > weapon.range ||
+          _elapsedMs < nextShot ||
+          !_hasClearShot(firingBot, opponent)) {
+        continue;
+      }
       _nextShotAtMs[bot.id] =
           _elapsedMs + math.max(1500, weapon.cooldownMs * 3);
       if (_random.nextDouble() > 0.78) continue;
-      _addProjectile(bot, opponent, bot.equippedWeapon, hostile: true);
+      _addProjectile(firingBot, opponent, bot.equippedWeapon, hostile: true);
       final zone = _random.nextInt(10) == 0 ? HitZone.head : HitZone.torso;
       _applyDamage(
         opponent,
@@ -635,6 +766,7 @@ class CombatEngine {
       isPlayer: isPlayer,
       x: x,
       y: y,
+      heading: 0,
       health: 100,
       shield: 0,
       isAlive: true,
@@ -715,6 +847,7 @@ class CombatEngine {
       roomId: roomId,
       playerId: 'player-local',
       combatants: List.unmodifiable(_actors),
+      obstacles: arenaObstacles,
       loot: List.unmodifiable(_loot),
       projectiles: List.unmodifiable(_projectiles),
       roundNumber: _roundNumber,

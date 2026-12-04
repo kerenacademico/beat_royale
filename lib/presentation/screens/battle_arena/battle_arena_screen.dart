@@ -28,11 +28,14 @@ class _BattleArenaScreenState extends ConsumerState<BattleArenaScreen>
   static const _tickLengthMs = 50;
   Timer? _ticker;
   Timer? _fireFeedbackTimer;
+  Timer? _fireRepeatTimer;
+  Timer? _combatFeedbackTimer;
   double _moveX = 0;
   double _moveY = 0;
   double _aimX = 80;
   double _aimY = 50;
   bool _running = false;
+  bool _manualAiming = false;
   bool _isFiring = false;
   bool _starting = true;
   bool _resultsOpened = false;
@@ -40,10 +43,12 @@ class _BattleArenaScreenState extends ConsumerState<BattleArenaScreen>
   String? _startError;
   String? _zoneAudioError;
   String? _musicError;
+  String? _combatFeedback;
   late TrackAudioPlayer _musicPlayer;
   late Track _selectedTrack;
   HitZone _targetZone = HitZone.torso;
   int _lastSoundEvent = -1;
+  int _lastFeedbackEvent = -1;
 
   @override
   void initState() {
@@ -113,7 +118,9 @@ class _BattleArenaScreenState extends ConsumerState<BattleArenaScreen>
               y: _moveY,
               running: _running,
             );
+        if (!_manualAiming) _aimAtNearestOpponent();
         _checkZoneAlert();
+        _checkCombatFeedback();
       });
     } catch (error) {
       if (!mounted) return;
@@ -154,9 +161,34 @@ class _BattleArenaScreenState extends ConsumerState<BattleArenaScreen>
   }
 
   void _aimFromPointer(Offset localPosition, Size size) {
+    final match = ref.read(combatControllerProvider);
+    Combatant? snappedTarget;
+    var closestDistance = double.infinity;
+    for (final opponent in match.opponents) {
+      final projected = _projectArenaPoint(
+        size,
+        match.player,
+        opponent.x,
+        opponent.y,
+      );
+      if (projected == null) continue;
+      final dx = projected.offset.dx - localPosition.dx;
+      final dy = projected.offset.dy - localPosition.dy;
+      final distanceSquared = dx * dx + dy * dy;
+      final snapRadius = math.max(26.0, projected.scale * 34);
+      if (distanceSquared <= snapRadius * snapRadius &&
+          distanceSquared < closestDistance) {
+        closestDistance = distanceSquared;
+        snappedTarget = opponent;
+      }
+    }
+    final worldAim = snappedTarget == null
+        ? _unprojectAim(size, match.player, localPosition)
+        : Offset(snappedTarget.x, snappedTarget.y);
     setState(() {
-      _aimX = (localPosition.dx / size.width * 100).clamp(0, 100).toDouble();
-      _aimY = (localPosition.dy / size.height * 100).clamp(0, 100).toDouble();
+      _aimX = worldAim.dx;
+      _aimY = worldAim.dy;
+      _manualAiming = true;
     });
   }
 
@@ -169,7 +201,48 @@ class _BattleArenaScreenState extends ConsumerState<BattleArenaScreen>
     ref
         .read(combatControllerProvider.notifier)
         .fireAt(x: _aimX, y: _aimY, targetZone: _targetZone);
+    _checkCombatFeedback();
     _checkTerminal();
+  }
+
+  void _beginFiring() {
+    _fire();
+    _fireRepeatTimer?.cancel();
+    _fireRepeatTimer = Timer.periodic(
+      const Duration(milliseconds: 100),
+      (_) => _fire(),
+    );
+  }
+
+  void _stopFiring() {
+    _fireRepeatTimer?.cancel();
+    _fireRepeatTimer = null;
+  }
+
+  void _checkCombatFeedback() {
+    final match = ref.read(combatControllerProvider);
+    if (match.eventSequence == _lastFeedbackEvent) return;
+    _lastFeedbackEvent = match.eventSequence;
+
+    final message = switch (match.eventKind) {
+      CombatEventKind.headshot => '¡HEADSHOT! · CABEZA ×2',
+      CombatEventKind.hit => switch (match.lastHitZone) {
+        HitZone.head => 'IMPACTO EN CABEZA · ×2',
+        HitZone.torso => 'IMPACTO EN TORSO · ×1',
+        HitZone.limb => 'IMPACTO EN EXTREMIDADES · ×0.75',
+        null => 'IMPACTO SÓNICO',
+      },
+      CombatEventKind.elimination => match.message,
+      CombatEventKind.zoneWarning => 'ZONA DE BAJO · ¡REGRESA!',
+      CombatEventKind.shot || CombatEventKind.info => null,
+    };
+    if (message == null) return;
+
+    _combatFeedbackTimer?.cancel();
+    setState(() => _combatFeedback = message);
+    _combatFeedbackTimer = Timer(const Duration(milliseconds: 1100), () {
+      if (mounted) setState(() => _combatFeedback = null);
+    });
   }
 
   void _aimAtNearestOpponent() {
@@ -212,6 +285,8 @@ class _BattleArenaScreenState extends ConsumerState<BattleArenaScreen>
     WidgetsBinding.instance.removeObserver(this);
     _ticker?.cancel();
     _fireFeedbackTimer?.cancel();
+    _fireRepeatTimer?.cancel();
+    _combatFeedbackTimer?.cancel();
     unawaited(_musicPlayer.stop());
     super.dispose();
   }
@@ -230,7 +305,7 @@ class _BattleArenaScreenState extends ConsumerState<BattleArenaScreen>
       backgroundColor: AppColors.background,
       body: SafeArea(
         child: TacticalBackdrop(
-          assetPath: GameAssets.arena,
+          assetPath: GameAssets.battleMapGround,
           child: LayoutBuilder(
             builder: (context, constraints) {
               return Stack(
@@ -247,12 +322,10 @@ class _BattleArenaScreenState extends ConsumerState<BattleArenaScreen>
                         details.localPosition,
                         constraints.biggest,
                       ),
-                      child: CustomPaint(
-                        painter: _BattlefieldPainter(
-                          match: match,
-                          aimX: _aimX,
-                          aimY: _aimY,
-                        ),
+                      child: _BattlefieldScene(
+                        match: match,
+                        aimX: _aimX,
+                        aimY: _aimY,
                       ),
                     ),
                   ),
@@ -281,7 +354,7 @@ class _BattleArenaScreenState extends ConsumerState<BattleArenaScreen>
                   ),
                   if (audioAlert != null)
                     Positioned(
-                      top: 62,
+                      top: 94,
                       left: 16,
                       right: 16,
                       child: Text(
@@ -291,6 +364,32 @@ class _BattleArenaScreenState extends ConsumerState<BattleArenaScreen>
                           color: AppColors.neonMagenta,
                           fontSize: 9,
                           fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  if (_combatFeedback != null)
+                    Positioned(
+                      top: 62,
+                      left: 16,
+                      right: 16,
+                      child: Center(
+                        child: TacticalPanel(
+                          accent: _combatFeedback!.contains('ZONA')
+                              ? AppColors.neonMagenta
+                              : AppColors.neonAmber,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: Text(
+                            _combatFeedback!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: AppColors.textPrimary,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -318,7 +417,8 @@ class _BattleArenaScreenState extends ConsumerState<BattleArenaScreen>
                     child: _ActionCluster(
                       match: match,
                       targetZone: _targetZone,
-                      onFire: _fire,
+                      onFireStart: _beginFiring,
+                      onFireEnd: _stopFiring,
                       onJump: _jump,
                       onCrouch: () => ref
                           .read(combatControllerProvider.notifier)
@@ -503,13 +603,32 @@ class _Minimap extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TacticalPanel(
-      accent: match.isOutsideZone ? AppColors.neonMagenta : AppColors.neonCyan,
-      padding: const EdgeInsets.all(3),
-      child: SizedBox(
-        width: 92,
-        height: 48,
-        child: CustomPaint(painter: _MinimapPainter(match)),
+    final accent = match.isOutsideZone
+        ? AppColors.neonMagenta
+        : AppColors.neonCyan;
+    return Container(
+      width: 62,
+      height: 62,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: accent, width: 2),
+        boxShadow: [
+          BoxShadow(color: accent.withValues(alpha: 0.3), blurRadius: 8),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.asset(
+            GameAssets.battleMapGround,
+            fit: BoxFit.cover,
+            cacheWidth: 256,
+            errorBuilder: (context, error, stackTrace) =>
+                const ColoredBox(color: AppColors.surface),
+          ),
+          CustomPaint(painter: _MinimapPainter(match)),
+        ],
       ),
     );
   }
@@ -531,23 +650,26 @@ class _PlayerAvatarOnMap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final player = match.player;
-    const width = 112.0;
-    const height = 152.0;
-    final left = (player.x / 100 * size.width - width / 2)
-        .clamp(0.0, math.max(0, size.width - width))
-        .toDouble();
-    final top = (player.y / 100 * size.height - height * 0.8)
-        .clamp(0.0, math.max(0, size.height - height))
-        .toDouble();
+    const width = 138.0;
+    const height = 190.0;
+    final left = ((size.width - width) / 2).clamp(0.0, size.width - width);
+    final top = (size.height * 0.52).clamp(0.0, size.height - height);
     return Positioned(
-      left: left,
-      top: top,
+      left: left.toDouble(),
+      top: top.toDouble(),
       width: width,
       height: height,
       child: IgnorePointer(
         child: Opacity(
           opacity: player.isAlive ? 1 : 0.45,
-          child: Avatar3DView(loadout: loadout, height: height, action: action),
+          child: Avatar3DView(
+            loadout: loadout,
+            height: height,
+            action: action,
+            showFrame: false,
+            thirdPerson: true,
+            heading: player.heading,
+          ),
         ),
       ),
     );
@@ -652,7 +774,8 @@ class _JoystickPainter extends CustomPainter {
 class _ActionCluster extends StatelessWidget {
   final CombatMatchSnapshot match;
   final HitZone targetZone;
-  final VoidCallback onFire;
+  final VoidCallback onFireStart;
+  final VoidCallback onFireEnd;
   final VoidCallback onJump;
   final VoidCallback onCrouch;
   final VoidCallback onChangeTargetZone;
@@ -663,7 +786,8 @@ class _ActionCluster extends StatelessWidget {
   const _ActionCluster({
     required this.match,
     required this.targetZone,
-    required this.onFire,
+    required this.onFireStart,
+    required this.onFireEnd,
     required this.onJump,
     required this.onCrouch,
     required this.onChangeTargetZone,
@@ -698,13 +822,20 @@ class _ActionCluster extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final weapon in player.weapons)
+            for (var index = 0; index < 2; index++)
               Padding(
                 padding: const EdgeInsets.only(left: 5),
                 child: _WeaponSlot(
-                  weapon: weapon,
-                  selected: weapon == player.equippedWeapon,
-                  onTap: () => onEquip(weapon),
+                  number: index + 1,
+                  weapon: index < player.weapons.length
+                      ? player.weapons[index]
+                      : null,
+                  selected:
+                      index < player.weapons.length &&
+                      player.weapons[index] == player.equippedWeapon,
+                  onTap: index < player.weapons.length
+                      ? () => onEquip(player.weapons[index])
+                      : null,
                 ),
               ),
             const SizedBox(width: 5),
@@ -713,7 +844,7 @@ class _ActionCluster extends StatelessWidget {
               icon: Icons.remove_circle_outline,
               accent: AppColors.textSecondary,
               compact: true,
-              onTap: onDrop,
+              onTap: player.weapons.length > 1 ? onDrop : null,
             ),
           ],
         ),
@@ -729,6 +860,7 @@ class _ActionCluster extends StatelessWidget {
                   : Icons.airline_seat_legroom_reduced,
               accent: AppColors.neonCyan,
               onTap: onCrouch,
+              circular: true,
             ),
             const SizedBox(width: 6),
             _HudAction(
@@ -736,6 +868,7 @@ class _ActionCluster extends StatelessWidget {
               icon: Icons.north,
               accent: AppColors.neonAmber,
               onTap: onJump,
+              circular: true,
             ),
             const SizedBox(width: 6),
             Column(
@@ -755,7 +888,10 @@ class _ActionCluster extends StatelessWidget {
                   icon: Icons.gps_fixed,
                   accent: AppColors.neonAmber,
                   large: true,
-                  onTap: onFire,
+                  onTap: null,
+                  onPressStart: onFireStart,
+                  onPressEnd: onFireEnd,
+                  circular: true,
                 ),
               ],
             ),
@@ -773,11 +909,13 @@ class _ActionCluster extends StatelessWidget {
 }
 
 class _WeaponSlot extends StatelessWidget {
-  final WeaponKind weapon;
+  final int number;
+  final WeaponKind? weapon;
   final bool selected;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   const _WeaponSlot({
+    required this.number,
     required this.weapon,
     required this.selected,
     required this.onTap,
@@ -785,34 +923,45 @@ class _WeaponSlot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? AppColors.neonAmber : AppColors.neonCyan;
+    final color = selected
+        ? AppColors.neonAmber
+        : weapon == null
+        ? AppColors.textSecondary
+        : AppColors.neonCyan;
     return _HudAction(
-      label: switch (weapon) {
-        WeaponKind.electricGuitar => 'GUITAR',
-        WeaponKind.heavyBass => 'BAJO',
-        WeaponKind.synthSniper => 'SYNTH',
-        WeaponKind.percussion => 'PERC.',
-      },
-      icon: switch (weapon) {
-        WeaponKind.electricGuitar => Icons.music_note,
-        WeaponKind.heavyBass => Icons.graphic_eq,
-        WeaponKind.synthSniper => Icons.multitrack_audio,
-        WeaponKind.percussion => Icons.album,
-      },
+      label: '$number · ${weapon == null ? 'VACÍO' : _weaponLabel(weapon!)}',
+      icon: weapon == null ? Icons.add : _weaponIcon(weapon!),
       accent: color,
       compact: true,
       onTap: onTap,
     );
   }
+
+  String _weaponLabel(WeaponKind kind) => switch (kind) {
+    WeaponKind.electricGuitar => 'GUITAR',
+    WeaponKind.heavyBass => 'BAJO',
+    WeaponKind.synthSniper => 'SYNTH',
+    WeaponKind.percussion => 'PERC.',
+  };
+
+  IconData _weaponIcon(WeaponKind kind) => switch (kind) {
+    WeaponKind.electricGuitar => Icons.music_note,
+    WeaponKind.heavyBass => Icons.graphic_eq,
+    WeaponKind.synthSniper => Icons.multitrack_audio,
+    WeaponKind.percussion => Icons.album,
+  };
 }
 
 class _HudAction extends StatelessWidget {
   final String label;
   final IconData icon;
   final Color accent;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final bool compact;
   final bool large;
+  final bool circular;
+  final VoidCallback? onPressStart;
+  final VoidCallback? onPressEnd;
 
   const _HudAction({
     required this.label,
@@ -821,59 +970,81 @@ class _HudAction extends StatelessWidget {
     required this.onTap,
     this.compact = false,
     this.large = false,
+    this.circular = false,
+    this.onPressStart,
+    this.onPressEnd,
   });
 
   @override
   Widget build(BuildContext context) {
     final width = large
-        ? 92.0
+        ? 94.0
         : compact
         ? 72.0
+        : circular
+        ? 64.0
         : 78.0;
     final height = large
-        ? 88.0
+        ? 94.0
         : compact
         ? 38.0
+        : circular
+        ? 64.0
         : 56.0;
-    return Material(
-      color: AppColors.background.withValues(alpha: 0.78),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          width: width,
-          height: height,
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: accent.withValues(alpha: 0.85),
-              width: 1.4,
+    final side = BorderSide(color: accent.withValues(alpha: 0.85), width: 1.4);
+    final shape = circular || large
+        ? CircleBorder(side: side)
+        : RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(8),
+            side: side,
+          );
+    return Semantics(
+      button: true,
+      enabled: onTap != null || onPressStart != null,
+      label: label,
+      child: Material(
+        color: AppColors.background.withValues(alpha: 0.78),
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          customBorder: shape,
+          onTap: onPressStart == null ? onTap : null,
+          onTapDown: onPressStart == null ? null : (_) => onPressStart!(),
+          onTapUp: onPressEnd == null ? null : (_) => onPressEnd!(),
+          onTapCancel: onPressEnd,
+          child: Container(
+            width: width,
+            height: height,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+            decoration: ShapeDecoration(
+              color: AppColors.background.withValues(alpha: 0.78),
+              shape: shape,
             ),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                size: large
-                    ? 30
-                    : compact
-                    ? 15
-                    : 21,
-                color: accent,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: large ? 9 : 7,
-                  fontWeight: FontWeight.w900,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  size: large
+                      ? 30
+                      : compact
+                      ? 15
+                      : 21,
+                  color: accent,
                 ),
-              ),
-            ],
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: large ? 9 : 7,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -918,7 +1089,7 @@ class _MusicalShop extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    '${match.credits} CRÉDITOS  ·  RONDA ${match.roundNumber} DE 5',
+                    '${match.credits} CRÉDITOS  ·  PRIMERO A 3',
                     style: const TextStyle(
                       color: AppColors.textPrimary,
                       fontSize: 9,
@@ -1149,6 +1320,131 @@ class _StatusOverlay extends StatelessWidget {
   }
 }
 
+class _BattlefieldScene extends StatelessWidget {
+  final CombatMatchSnapshot match;
+  final double aimX;
+  final double aimY;
+
+  const _BattlefieldScene({
+    required this.match,
+    required this.aimX,
+    required this.aimY,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final player = match.player;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0xFF162431), Color(0xFF5C7180), Color(0xFF263D35)],
+              stops: [0, 0.28, 1],
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: ClipPath(
+            clipper: const _GroundPlaneClipper(),
+            child: Transform.translate(
+              offset: Offset((50 - player.x) * 4, (50 - player.y) * 2.2),
+              child: Transform.rotate(
+                alignment: Alignment.center,
+                angle: -player.heading,
+                child: Transform.scale(
+                  scale: 1.55,
+                  child: Image.asset(
+                    GameAssets.battleMapGround,
+                    fit: BoxFit.cover,
+                    cacheWidth: 1536,
+                    errorBuilder: (context, error, stackTrace) =>
+                        const ColoredBox(color: AppColors.surface),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Positioned.fill(
+          child: CustomPaint(
+            painter: _BattlefieldPainter(match: match, aimX: aimX, aimY: aimY),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _GroundPlaneClipper extends CustomClipper<Path> {
+  const _GroundPlaneClipper();
+
+  @override
+  Path getClip(Size size) => Path()
+    ..moveTo(size.width * 0.38, size.height * 0.28)
+    ..lineTo(size.width * 0.62, size.height * 0.28)
+    ..lineTo(size.width, size.height)
+    ..lineTo(0, size.height)
+    ..close();
+
+  @override
+  bool shouldReclip(covariant _GroundPlaneClipper oldClipper) => false;
+}
+
+class _PerspectivePoint {
+  final Offset offset;
+  final double scale;
+
+  const _PerspectivePoint(this.offset, this.scale);
+}
+
+_PerspectivePoint? _projectArenaPoint(
+  Size size,
+  Combatant camera,
+  double worldX,
+  double worldY,
+) {
+  final relativeX = worldX - camera.x;
+  final relativeY = worldY - camera.y;
+  final cosine = math.cos(camera.heading);
+  final sine = math.sin(camera.heading);
+  final forward = relativeX * cosine + relativeY * sine;
+  if (forward < -2 || forward > 105) return null;
+
+  final lateral = -relativeX * sine + relativeY * cosine;
+  final depth = forward + 12;
+  final horizon = size.height * 0.28;
+  final focalLength = size.width * 0.72;
+  final verticalFactor = (12 / depth).clamp(0.0, 1.0);
+  final scale = (34 / (forward + 10)).clamp(0.24, 2.0).toDouble();
+  return _PerspectivePoint(
+    Offset(
+      size.width / 2 + lateral * focalLength / depth,
+      horizon + (size.height - horizon) * verticalFactor,
+    ),
+    scale,
+  );
+}
+
+Offset _unprojectAim(Size size, Combatant camera, Offset screenPoint) {
+  final horizon = size.height * 0.28;
+  final floorHeight = size.height - horizon;
+  final screenDepth = (screenPoint.dy - horizon) / floorHeight;
+  final depth = (12 / screenDepth).clamp(12.0, 117.0);
+  final forward = depth - 12;
+  final lateral =
+      (screenPoint.dx - size.width / 2) * depth / (size.width * 0.72);
+  final cosine = math.cos(camera.heading);
+  final sine = math.sin(camera.heading);
+  return Offset(
+    (camera.x + forward * cosine - lateral * sine).clamp(0.0, 100.0).toDouble(),
+    (camera.y + forward * sine + lateral * cosine).clamp(0.0, 100.0).toDouble(),
+  );
+}
+
 class _BattlefieldPainter extends CustomPainter {
   final CombatMatchSnapshot match;
   final double aimX;
@@ -1162,118 +1458,73 @@ class _BattlefieldPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final scaleX = size.width / 100;
-    final scaleY = size.height / 100;
-    final background = Paint()
-      ..color = AppColors.background.withValues(alpha: 0.52);
-    canvas.drawRect(Offset.zero & size, background);
-
-    final grid = Paint()
-      ..color = AppColors.neonCyan.withValues(alpha: 0.12)
+    final horizon = size.height * 0.28;
+    final player = match.player;
+    final guidePaint = Paint()
+      ..color = AppColors.neonCyan.withValues(alpha: 0.16)
       ..strokeWidth = 1;
-    for (var value = 0.0; value <= 100; value += 10) {
+
+    canvas.drawLine(
+      Offset(0, horizon),
+      Offset(size.width, horizon),
+      Paint()..color = AppColors.textPrimary.withValues(alpha: 0.45),
+    );
+    for (var index = -4; index <= 4; index++) {
       canvas.drawLine(
-        Offset(value * scaleX, 0),
-        Offset(value * scaleX, size.height),
-        grid,
+        Offset(size.width / 2 + index * 3, horizon),
+        Offset(size.width / 2 + index * size.width * 0.16, size.height),
+        guidePaint,
       );
+    }
+    for (var index = 1; index <= 8; index++) {
+      final progress = index / 8;
+      final y = horizon + (size.height - horizon) * progress * progress;
       canvas.drawLine(
-        Offset(0, value * scaleY),
-        Offset(size.width, value * scaleY),
-        grid,
+        Offset.zero.translate(0, y),
+        Offset(size.width, y),
+        guidePaint,
       );
     }
 
-    final roadPaint = Paint()
-      ..color = AppColors.surfaceElevated.withValues(alpha: 0.48)
-      ..strokeWidth = size.height * 0.12;
-    canvas.drawLine(
-      Offset(size.width * 0.5, 0),
-      Offset(size.width * 0.5, size.height),
-      roadPaint,
-    );
-    canvas.drawLine(
-      Offset(0, size.height * 0.5),
-      Offset(size.width, size.height * 0.5),
-      roadPaint,
-    );
-
     if (match.mode == GameMode.survive) {
-      final radius = match.safeRadius * math.min(scaleX, scaleY);
-      final center = Offset(size.width / 2, size.height / 2);
-      canvas.drawCircle(
-        center,
-        radius,
-        Paint()
-          ..color =
-              (match.isOutsideZone ? AppColors.neonMagenta : AppColors.neonCyan)
-                  .withValues(alpha: 0.75)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3,
-      );
+      _paintSafeZone(canvas, size, player);
       if (match.isOutsideZone) {
         canvas.drawRect(
-          Offset.zero & size,
+          Offset(0, horizon) & Size(size.width, size.height - horizon),
           Paint()..color = AppColors.neonMagenta.withValues(alpha: 0.08),
         );
       }
     }
 
-    for (final item in match.loot) {
-      final center = Offset(item.x * scaleX, item.y * scaleY);
-      canvas.drawCircle(
-        center,
-        6,
-        Paint()
-          ..color = item.kind == LootKind.rhythmShield
-              ? AppColors.neonCyan
-              : AppColors.neonAmber,
-      );
-      canvas.drawCircle(
-        center,
-        9,
-        Paint()
-          ..color = AppColors.textPrimary.withValues(alpha: 0.75)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1,
-      );
+    for (final obstacle in match.obstacles) {
+      _paintObstacle(canvas, size, player, obstacle);
     }
-
+    for (final item in match.loot) {
+      _paintLoot(canvas, size, player, item);
+    }
     for (final actor in match.combatants.where(
       (actor) => actor.isAlive && !actor.isPlayer,
     )) {
-      final center = Offset(actor.x * scaleX, actor.y * scaleY);
-      final color = match.mode == GameMode.bandDuel && actor.team == 0
-          ? AppColors.neonCyan
-          : AppColors.neonMagenta;
-      canvas.drawCircle(
-        center,
-        8,
-        Paint()..color = color.withValues(alpha: 0.3),
-      );
-      canvas.drawCircle(center, 4.5, Paint()..color = color);
-      canvas.drawCircle(
-        center,
-        4.5,
-        Paint()
-          ..color = AppColors.textPrimary
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1,
-      );
+      _paintActor(canvas, size, player, actor);
     }
-
     for (final shot in match.projectiles) {
+      final start = _projectArenaPoint(size, player, shot.fromX, shot.fromY);
+      final end = _projectArenaPoint(size, player, shot.toX, shot.toY);
+      if (start == null || end == null) continue;
       canvas.drawLine(
-        Offset(shot.fromX * scaleX, shot.fromY * scaleY),
-        Offset(shot.toX * scaleX, shot.toY * scaleY),
+        start.offset,
+        end.offset,
         Paint()
           ..color = shot.hostile ? AppColors.neonMagenta : AppColors.neonAmber
-          ..strokeWidth = shot.weapon == WeaponKind.heavyBass ? 4 : 2
+          ..strokeWidth =
+              (shot.weapon == WeaponKind.heavyBass ? 4 : 2) * end.scale
           ..strokeCap = StrokeCap.round,
       );
     }
 
-    final reticle = Offset(aimX * scaleX, aimY * scaleY);
+    final reticle =
+        _projectArenaPoint(size, player, aimX, aimY)?.offset ??
+        Offset(size.width / 2, horizon + (size.height - horizon) * 0.55);
     final reticlePaint = Paint()
       ..color = match.eventKind == CombatEventKind.headshot
           ? AppColors.neonMagenta
@@ -1283,13 +1534,262 @@ class _BattlefieldPainter extends CustomPainter {
     canvas.drawLine(
       reticle - const Offset(17, 0),
       reticle + const Offset(17, 0),
-      reticlePaint..style = PaintingStyle.stroke,
+      reticlePaint,
     );
     canvas.drawLine(
       reticle - const Offset(0, 17),
       reticle + const Offset(0, 17),
-      reticlePaint..style = PaintingStyle.stroke,
+      reticlePaint,
     );
+  }
+
+  void _paintSafeZone(Canvas canvas, Size size, Combatant player) {
+    final path = Path();
+    var segmentStarted = false;
+    for (var index = 0; index <= 64; index++) {
+      final angle = index * math.pi * 2 / 64;
+      final point = _projectArenaPoint(
+        size,
+        player,
+        50 + math.cos(angle) * match.safeRadius,
+        50 + math.sin(angle) * match.safeRadius,
+      );
+      if (point == null) {
+        segmentStarted = false;
+      } else if (segmentStarted) {
+        path.lineTo(point.offset.dx, point.offset.dy);
+      } else {
+        path.moveTo(point.offset.dx, point.offset.dy);
+        segmentStarted = true;
+      }
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color =
+            (match.isOutsideZone ? AppColors.neonMagenta : AppColors.neonCyan)
+                .withValues(alpha: 0.8)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+  }
+
+  void _paintObstacle(
+    Canvas canvas,
+    Size size,
+    Combatant camera,
+    ArenaObstacle obstacle,
+  ) {
+    final point = _projectArenaPoint(size, camera, obstacle.x, obstacle.y);
+    if (point == null) return;
+    final scale = point.scale;
+    final base = point.offset;
+    final radius = obstacle.collisionRadius;
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: base.translate(0, 2 * scale),
+        width: radius * 9 * scale,
+        height: radius * 2.5 * scale,
+      ),
+      Paint()..color = AppColors.background.withValues(alpha: 0.48),
+    );
+
+    switch (obstacle.kind) {
+      case ArenaObstacleKind.house:
+        final width = radius * 8 * scale;
+        final height = radius * 5 * scale;
+        final body = Rect.fromLTWH(
+          base.dx - width / 2,
+          base.dy - height,
+          width,
+          height,
+        );
+        canvas.drawRect(body, Paint()..color = const Color(0xFF77624A));
+        canvas.drawRect(
+          Rect.fromLTWH(
+            body.left + width * 0.12,
+            body.top + height * 0.25,
+            width * 0.18,
+            height * 0.2,
+          ),
+          Paint()..color = const Color(0xFF8FD3D1),
+        );
+        final roof = Path()
+          ..moveTo(body.left - width * 0.08, body.top + height * 0.08)
+          ..lineTo(base.dx, body.top - height * 0.42)
+          ..lineTo(body.right + width * 0.08, body.top + height * 0.08)
+          ..close();
+        canvas.drawPath(roof, Paint()..color = const Color(0xFF423941));
+      case ArenaObstacleKind.wall:
+        final wall = Rect.fromLTWH(
+          base.dx - radius * 5 * scale,
+          base.dy - radius * 2.1 * scale,
+          radius * 10 * scale,
+          radius * 2.1 * scale,
+        );
+        canvas.drawRect(wall, Paint()..color = const Color(0xFF9A8C75));
+        canvas.drawLine(
+          wall.topLeft,
+          wall.topRight,
+          Paint()
+            ..color = AppColors.textPrimary.withValues(alpha: 0.65)
+            ..strokeWidth = math.max(1, scale * 1.4),
+        );
+      case ArenaObstacleKind.tree:
+        canvas.drawRect(
+          Rect.fromLTWH(
+            base.dx - scale * 2,
+            base.dy - radius * 5 * scale,
+            scale * 4,
+            radius * 5 * scale,
+          ),
+          Paint()..color = const Color(0xFF584633),
+        );
+        canvas.drawCircle(
+          base.translate(0, -radius * 5 * scale),
+          radius * 3.2 * scale,
+          Paint()..color = const Color(0xFF39734B),
+        );
+        canvas.drawCircle(
+          base.translate(-radius * scale, -radius * 4.5 * scale),
+          radius * 1.8 * scale,
+          Paint()..color = const Color(0xFF55945B),
+        );
+      case ArenaObstacleKind.supplyCrate:
+        final crate = Rect.fromCenter(
+          center: base.translate(0, -radius * 2 * scale),
+          width: radius * 4 * scale,
+          height: radius * 4 * scale,
+        );
+        canvas.drawRect(crate, Paint()..color = AppColors.neonAmber);
+        canvas.drawRect(
+          crate,
+          Paint()
+            ..color = AppColors.background
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(1, scale),
+        );
+        canvas.drawLine(
+          crate.topLeft,
+          crate.bottomRight,
+          Paint()
+            ..color = AppColors.background
+            ..strokeWidth = math.max(1, scale),
+        );
+    }
+  }
+
+  void _paintLoot(Canvas canvas, Size size, Combatant camera, LootDrop loot) {
+    final point = _projectArenaPoint(size, camera, loot.x, loot.y);
+    if (point == null) return;
+    final box = Rect.fromCenter(
+      center: point.offset.translate(0, -4 * point.scale),
+      width: 12 * point.scale,
+      height: 10 * point.scale,
+    );
+    final color = loot.kind == LootKind.rhythmShield
+        ? AppColors.neonCyan
+        : AppColors.neonAmber;
+    canvas.drawRect(box, Paint()..color = color);
+    canvas.drawRect(
+      box,
+      Paint()
+        ..color = AppColors.textPrimary
+        ..style = PaintingStyle.stroke,
+    );
+  }
+
+  void _paintActor(
+    Canvas canvas,
+    Size size,
+    Combatant camera,
+    Combatant actor,
+  ) {
+    final point = _projectArenaPoint(size, camera, actor.x, actor.y);
+    if (point == null) return;
+    final base = point.offset;
+    final scale = point.scale;
+    final color = match.mode == GameMode.bandDuel && actor.team == 0
+        ? AppColors.neonCyan
+        : AppColors.neonMagenta;
+    final figureHeight = 42 * scale;
+    final headRadius = 4.2 * scale;
+    final head = base.translate(0, -figureHeight + headRadius);
+    final body = Rect.fromCenter(
+      center: base.translate(0, -figureHeight * 0.49),
+      width: 10 * scale,
+      height: 16 * scale,
+    );
+
+    canvas.drawOval(
+      Rect.fromCenter(center: base, width: 17 * scale, height: 5 * scale),
+      Paint()..color = AppColors.background.withValues(alpha: 0.62),
+    );
+    canvas.drawCircle(head, headRadius, Paint()..color = color);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(body, Radius.circular(3 * scale)),
+      Paint()..color = color,
+    );
+    final limbs = Paint()
+      ..color = AppColors.textPrimary.withValues(alpha: 0.85)
+      ..strokeWidth = math.max(1.2, 2 * scale)
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(
+      body.bottomLeft,
+      base.translate(-4 * scale, -2 * scale),
+      limbs,
+    );
+    canvas.drawLine(
+      body.bottomRight,
+      base.translate(4 * scale, -2 * scale),
+      limbs,
+    );
+    canvas.drawLine(
+      body.centerLeft,
+      body.centerLeft.translate(-5 * scale, 4 * scale),
+      limbs,
+    );
+    canvas.drawLine(
+      body.centerRight,
+      body.centerRight.translate(7 * scale, 2 * scale),
+      Paint()
+        ..color = AppColors.neonAmber
+        ..strokeWidth = math.max(1, scale),
+    );
+
+    final barWidth = (28 * scale).clamp(12.0, 46.0);
+    final healthBar = Rect.fromLTWH(
+      base.dx - barWidth / 2,
+      head.dy - 9 * scale,
+      barWidth,
+      math.max(2, 3 * scale),
+    );
+    canvas.drawRect(
+      healthBar,
+      Paint()..color = AppColors.background.withValues(alpha: 0.85),
+    );
+    canvas.drawRect(
+      Rect.fromLTWH(
+        healthBar.left,
+        healthBar.top,
+        healthBar.width * (actor.health / 100).clamp(0.0, 1.0),
+        healthBar.height,
+      ),
+      Paint()..color = color,
+    );
+    final label = TextPainter(
+      text: TextSpan(
+        text: actor.name,
+        style: TextStyle(
+          color: AppColors.textPrimary,
+          fontSize: (7 * scale).clamp(5.0, 9.0),
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout(maxWidth: 70);
+    label.paint(canvas, Offset(base.dx - label.width / 2, base.dy + 3 * scale));
   }
 
   @override
@@ -1309,8 +1809,16 @@ class _MinimapPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(
       Offset.zero & size,
-      Paint()..color = AppColors.background.withValues(alpha: 0.82),
+      Paint()..color = AppColors.background.withValues(alpha: 0.32),
     );
+    for (final obstacle in match.obstacles) {
+      final point = Offset(
+        obstacle.x / 100 * size.width,
+        obstacle.y / 100 * size.height,
+      );
+      final radius = math.max(1.2, obstacle.collisionRadius / 100 * size.width);
+      canvas.drawCircle(point, radius, Paint()..color = Colors.white70);
+    }
     if (match.mode == GameMode.survive) {
       canvas.drawCircle(
         Offset(size.width / 2, size.height / 2),
@@ -1320,7 +1828,7 @@ class _MinimapPainter extends CustomPainter {
               ? AppColors.neonMagenta
               : AppColors.neonCyan
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2,
+          ..strokeWidth = 1.5,
       );
     }
     for (final actor in match.combatants.where((actor) => actor.isAlive)) {

@@ -134,7 +134,7 @@ class CombatController extends Notifier<CombatMatchSnapshot> {
 
   bool buyWeapon(WeaponKind kind) {
     final bought = _engine.buyWeapon(kind);
-    if (bought) _commit(RoomEventType.snapshot);
+    _commit(RoomEventType.snapshot);
     return bought;
   }
 

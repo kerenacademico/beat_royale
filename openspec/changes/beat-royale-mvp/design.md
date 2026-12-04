@@ -32,3 +32,7 @@
 - Esta entrega usa mapa táctico 2.5D de Flutter, no cámara en tercera persona ni física 3D. El modelo continúa siendo un GLB real visible, no una imagen plana.
 - Orientación sigue bloqueada en horizontal. Joystick y acciones se ubican en zonas inferiores opuestas.
 - Errores de audio/modelo/sala se presentan explícitamente; ninguna capa simula OAuth o conexión PVP exitosa.
+- El visor del GLB muestra progreso mientras se monta y un error legible si no termina de cargar; Android permite el tráfico HTTP local que usa el WebView del renderer.
+- Solo el jugador monta un WebView 3D. Rivales y aliados se representan como indicadores tácticos con equipo, nombre y salud para mantenerlos visibles sin instanciar un WebView por bot.
+- El HUD expone dos ranuras numeradas de instrumento, controles circulares diferenciados y feedback textual para impactos críticos; la tienda de Duelo refleja su condición real de primero a tres rondas.
+- La escena 2.5D sigue al jugador con proyección de profundidad, terreno desplazable y geometría de casas, muros, árboles y cajas; las colisiones bloquean el movimiento y la línea de tiro. El mismo mapa se usa en el minimapa circular.

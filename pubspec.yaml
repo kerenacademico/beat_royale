@@ -108,6 +108,7 @@ flutter:
     - assets/audio/sfx/
     - assets/images/ui/backgrounds/lobby_stage_bg.jpg
     - assets/images/ui/backgrounds/arena_track_bg.jpg
+    - assets/images/ui/backgrounds/battle_map_ground.jpg
     - assets/images/ui/tracks/track_neon_pulse.jpg
     - assets/images/ui/tracks/track_midnight_drift.jpg
     - assets/images/ui/wardrobe/outfit_street_neon.jpg

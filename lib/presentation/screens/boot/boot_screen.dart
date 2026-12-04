@@ -33,8 +33,11 @@ class _BootScreenState extends State<BootScreen> {
     });
 
     try {
+      final assets = await AssetManifest.loadFromAssetBundle(rootBundle);
       for (final asset in GameAssets.bootAssets) {
-        await rootBundle.load(asset);
+        if (!assets.listAssets().contains(asset)) {
+          throw FlutterError('El recurso "$asset" no está declarado.');
+        }
         if (!mounted) return;
         setState(() => _loadedAssets++);
       }
@@ -107,7 +110,7 @@ class _BootScreenState extends State<BootScreen> {
                       const SizedBox(height: 10),
                       Text(
                         _loadError == null
-                            ? 'CARGANDO RECURSOS  ${_loadedAssets.toString().padLeft(2, '0')}/${GameAssets.bootAssets.length}'
+                            ? 'VERIFICANDO RECURSOS  ${_loadedAssets.toString().padLeft(2, '0')}/${GameAssets.bootAssets.length}'
                             : 'NO SE PUDIERON CARGAR LOS RECURSOS',
                         textAlign: TextAlign.center,
                         style: const TextStyle(

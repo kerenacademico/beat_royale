@@ -8,7 +8,119 @@ enum HitZone { head, torso, limb }
 
 enum LootKind { instrument, rhythmShield }
 
+enum ArenaObstacleKind { house, wall, tree, supplyCrate }
+
 enum CombatEventKind { shot, hit, headshot, elimination, zoneWarning, info }
+
+class ArenaObstacle {
+  final String id;
+  final ArenaObstacleKind kind;
+  final double x;
+  final double y;
+  final double collisionRadius;
+
+  const ArenaObstacle({
+    required this.id,
+    required this.kind,
+    required this.x,
+    required this.y,
+    required this.collisionRadius,
+  });
+}
+
+const arenaObstacles = <ArenaObstacle>[
+  ArenaObstacle(
+    id: 'house-northwest',
+    kind: ArenaObstacleKind.house,
+    x: 34,
+    y: 18,
+    collisionRadius: 4.5,
+  ),
+  ArenaObstacle(
+    id: 'house-north-east',
+    kind: ArenaObstacleKind.house,
+    x: 75,
+    y: 25,
+    collisionRadius: 5,
+  ),
+  ArenaObstacle(
+    id: 'house-southwest',
+    kind: ArenaObstacleKind.house,
+    x: 24,
+    y: 72,
+    collisionRadius: 5,
+  ),
+  ArenaObstacle(
+    id: 'house-southeast',
+    kind: ArenaObstacleKind.house,
+    x: 72,
+    y: 72,
+    collisionRadius: 5,
+  ),
+  ArenaObstacle(
+    id: 'wall-center',
+    kind: ArenaObstacleKind.wall,
+    x: 50,
+    y: 35,
+    collisionRadius: 4,
+  ),
+  ArenaObstacle(
+    id: 'wall-east',
+    kind: ArenaObstacleKind.wall,
+    x: 65,
+    y: 53,
+    collisionRadius: 3,
+  ),
+  ArenaObstacle(
+    id: 'wall-west',
+    kind: ArenaObstacleKind.wall,
+    x: 29,
+    y: 48,
+    collisionRadius: 3,
+  ),
+  ArenaObstacle(
+    id: 'tree-north',
+    kind: ArenaObstacleKind.tree,
+    x: 49,
+    y: 15,
+    collisionRadius: 2.5,
+  ),
+  ArenaObstacle(
+    id: 'tree-west',
+    kind: ArenaObstacleKind.tree,
+    x: 15,
+    y: 33,
+    collisionRadius: 2.5,
+  ),
+  ArenaObstacle(
+    id: 'tree-east',
+    kind: ArenaObstacleKind.tree,
+    x: 85,
+    y: 40,
+    collisionRadius: 2.5,
+  ),
+  ArenaObstacle(
+    id: 'tree-south',
+    kind: ArenaObstacleKind.tree,
+    x: 46,
+    y: 84,
+    collisionRadius: 2.5,
+  ),
+  ArenaObstacle(
+    id: 'crate-west',
+    kind: ArenaObstacleKind.supplyCrate,
+    x: 38,
+    y: 65,
+    collisionRadius: 2,
+  ),
+  ArenaObstacle(
+    id: 'crate-east',
+    kind: ArenaObstacleKind.supplyCrate,
+    x: 78,
+    y: 45,
+    collisionRadius: 2,
+  ),
+];
 
 class InstrumentWeapon {
   final WeaponKind kind;
@@ -99,6 +211,7 @@ class Combatant {
   final bool isPlayer;
   final double x;
   final double y;
+  final double heading;
   final double health;
   final double shield;
   final bool isAlive;
@@ -115,6 +228,7 @@ class Combatant {
     required this.isPlayer,
     required this.x,
     required this.y,
+    required this.heading,
     required this.health,
     required this.shield,
     required this.isAlive,
@@ -128,6 +242,7 @@ class Combatant {
   Combatant copyWith({
     double? x,
     double? y,
+    double? heading,
     double? health,
     double? shield,
     bool? isAlive,
@@ -144,6 +259,7 @@ class Combatant {
       isPlayer: isPlayer,
       x: x ?? this.x,
       y: y ?? this.y,
+      heading: heading ?? this.heading,
       health: health ?? this.health,
       shield: shield ?? this.shield,
       isAlive: isAlive ?? this.isAlive,
@@ -211,6 +327,7 @@ class CombatMatchSnapshot {
   final String roomId;
   final String playerId;
   final List<Combatant> combatants;
+  final List<ArenaObstacle> obstacles;
   final List<LootDrop> loot;
   final List<ProjectileTrace> projectiles;
   final int roundNumber;
@@ -233,6 +350,7 @@ class CombatMatchSnapshot {
     required this.roomId,
     required this.playerId,
     required this.combatants,
+    required this.obstacles,
     required this.loot,
     required this.projectiles,
     required this.roundNumber,

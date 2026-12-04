@@ -2,6 +2,8 @@ class GameAssets {
   static const avatar = 'assets/models/avatar/base/avatar_base.glb';
   static const lobby = 'assets/images/ui/backgrounds/lobby_stage_bg.jpg';
   static const arena = 'assets/images/ui/backgrounds/arena_track_bg.jpg';
+  static const battleMapGround =
+      'assets/images/ui/backgrounds/battle_map_ground.jpg';
   static const neonPulseCover = 'assets/images/ui/tracks/track_neon_pulse.jpg';
   static const midnightDriftCover =
       'assets/images/ui/tracks/track_midnight_drift.jpg';
@@ -22,5 +24,11 @@ class GameAssets {
   static const legendBadge = 'assets/images/ui/badges/icono4.png';
   static const rankBadge = 'assets/images/ui/badges/icono3.png';
 
-  static const bootAssets = [lobby, avatar, neonPulseCover, midnightDriftCover];
+  static const bootAssets = [
+    lobby,
+    avatar,
+    battleMapGround,
+    neonPulseCover,
+    midnightDriftCover,
+  ];
 }

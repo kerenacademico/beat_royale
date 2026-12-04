@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:beat_royale/application/game_engine/combat_engine.dart';
 import 'package:beat_royale/domain/entities/combat_match.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -68,6 +70,76 @@ void main() {
       expect(engine.state.phase, BattlePhase.combat);
       expect(engine.collectLoot('loot-4'), isTrue);
       expect(engine.state.player.shield, 35);
+    });
+
+    test('Survive keeps two instrument slots and swaps collected loot', () {
+      final engine = CombatEngine(
+        mode: GameMode.survive,
+        roomId: 'test-loadout-swap',
+        surviveBotCount: 1,
+      );
+      engine.jump();
+
+      void moveNear(double x, double y) {
+        for (var step = 0; step < 20; step++) {
+          final player = engine.state.player;
+          final dx = x - player.x;
+          final dy = y - player.y;
+          if (math.sqrt(dx * dx + dy * dy) <= 9) return;
+          engine.tick(elapsedMs: 250, moveX: dx, moveY: dy, running: true);
+        }
+      }
+
+      moveNear(25, 25);
+      expect(engine.collectLoot('loot-0'), isTrue);
+      expect(engine.state.player.weapons, hasLength(2));
+      expect(engine.state.player.equippedWeapon, WeaponKind.heavyBass);
+
+      moveNear(30, 76);
+      expect(engine.collectLoot('loot-2'), isTrue);
+      expect(engine.state.player.weapons, hasLength(2));
+      expect(engine.state.player.weapons, contains(WeaponKind.percussion));
+      expect(
+        engine.state.player.weapons,
+        isNot(contains(WeaponKind.heavyBass)),
+      );
+      expect(
+        engine.state.loot.any(
+          (drop) =>
+              drop.weapon == WeaponKind.heavyBass &&
+              (drop.x - engine.state.player.x).abs() < 0.001 &&
+              (drop.y - engine.state.player.y).abs() < 0.001,
+        ),
+        isTrue,
+      );
+    });
+
+    test('arena props are collision solids for player movement', () {
+      final engine = CombatEngine(
+        mode: GameMode.survive,
+        roomId: 'test-collision',
+        surviveBotCount: 1,
+      );
+      final wall = arenaObstacles.firstWhere(
+        (obstacle) => obstacle.id == 'wall-center',
+      );
+      engine.jump();
+
+      for (var step = 0; step < 20; step++) {
+        final player = engine.state.player;
+        final dx = wall.x - player.x;
+        final dy = wall.y - player.y;
+        engine.tick(elapsedMs: 250, moveX: dx, moveY: dy, running: true);
+      }
+
+      final player = engine.state.player;
+      final distance = math.sqrt(
+        math.pow(player.x - wall.x, 2) + math.pow(player.y - wall.y, 2),
+      );
+      expect(
+        distance,
+        greaterThanOrEqualTo(wall.collisionRadius + 1.35 - 0.01),
+      );
     });
 
     test('safe zone shrinks and damages a player who stays outside', () {

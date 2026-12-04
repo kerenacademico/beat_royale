@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -11,12 +12,18 @@ class Avatar3DView extends StatefulWidget {
   final AvatarLoadout loadout;
   final double height;
   final AvatarActionState action;
+  final bool showFrame;
+  final bool thirdPerson;
+  final double heading;
 
   const Avatar3DView({
     super.key,
     required this.loadout,
     this.height = 280,
     this.action = AvatarActionState.idle,
+    this.showFrame = true,
+    this.thirdPerson = false,
+    this.heading = 0,
   });
 
   @override
@@ -28,7 +35,11 @@ class _Avatar3DViewState extends State<Avatar3DView>
   late final Flutter3DController _controller;
   late final AnimationController _fallbackMotion;
   late Future<void> _modelAssetCheck;
+  Timer? _viewerMountTimeout;
   List<String> _availableAnimations = [];
+  double _viewerProgress = 0;
+  double? _lastCameraHeading;
+  bool _viewerLoaded = false;
   String? _loadoutMessage;
   String? _viewerMessage;
 
@@ -41,6 +52,18 @@ class _Avatar3DViewState extends State<Avatar3DView>
       duration: const Duration(milliseconds: 320),
     );
     _modelAssetCheck = _checkModelAsset(widget.loadout.baseModelAsset);
+    _startViewerMountTimeout();
+  }
+
+  void _startViewerMountTimeout() {
+    _viewerMountTimeout?.cancel();
+    _viewerMountTimeout = Timer(const Duration(seconds: 20), () {
+      if (mounted && !_viewerLoaded) {
+        setState(
+          () => _viewerMessage = 'El visor 3D tarda demasiado. Comprueba el modelo y el tráfico local de WebView.',
+        );
+      }
+    });
   }
 
   @override
@@ -48,21 +71,32 @@ class _Avatar3DViewState extends State<Avatar3DView>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.loadout.baseModelAsset != widget.loadout.baseModelAsset) {
       _modelAssetCheck = _checkModelAsset(widget.loadout.baseModelAsset);
+      _viewerLoaded = false;
+      _viewerProgress = 0;
       _availableAnimations = [];
       _loadoutMessage = null;
       _viewerMessage = null;
+      _startViewerMountTimeout();
     } else if (oldWidget.loadout.outfitId != widget.loadout.outfitId ||
         oldWidget.loadout.accessoryId != widget.loadout.accessoryId ||
         oldWidget.loadout.idleAnimation != widget.loadout.idleAnimation) {
       _syncLoadout();
     }
     if (oldWidget.action != widget.action) _syncAction();
+    if (oldWidget.heading != widget.heading ||
+        oldWidget.thirdPerson != widget.thirdPerson) {
+      _syncCamera();
+    }
   }
 
   Future<void> _checkModelAsset(String assetPath) async {
     try {
-      await rootBundle.load(assetPath);
+      final assets = await AssetManifest.loadFromAssetBundle(rootBundle);
+      if (!assets.listAssets().contains(assetPath)) {
+        throw FlutterError('El modelo "$assetPath" no está declarado.');
+      }
     } on FlutterError catch (error) {
+      _viewerMountTimeout?.cancel();
       throw FlutterError('No se pudo cargar el modelo 3D "$assetPath": $error');
     }
   }
@@ -102,6 +136,7 @@ class _Avatar3DViewState extends State<Avatar3DView>
       setState(() {
         _loadoutMessage = messages.isEmpty ? null : messages.join(' ');
       });
+      _syncCamera();
       _syncAction();
     } catch (error) {
       if (mounted) {
@@ -129,16 +164,29 @@ class _Avatar3DViewState extends State<Avatar3DView>
       _controller.stopAnimation();
       switch (widget.action) {
         case AvatarActionState.running:
+          _fallbackMotion.stop();
+          _fallbackMotion.duration = const Duration(milliseconds: 320);
           _fallbackMotion.repeat(reverse: true);
         case AvatarActionState.jumping:
+          _fallbackMotion.stop();
+          _fallbackMotion.duration = const Duration(milliseconds: 520);
+          _fallbackMotion.forward(from: 0).then((_) {
+            if (mounted) _fallbackMotion.reverse();
+          });
         case AvatarActionState.firing:
+          _fallbackMotion.stop();
+          _fallbackMotion.duration = const Duration(milliseconds: 240);
           _fallbackMotion.forward(from: 0).then((_) {
             if (mounted) _fallbackMotion.reverse();
           });
         case AvatarActionState.idle:
+          _fallbackMotion.stop();
+          _fallbackMotion.duration = const Duration(milliseconds: 1300);
+          _fallbackMotion.repeat(reverse: true);
         case AvatarActionState.crouching:
           _fallbackMotion.stop();
-          _fallbackMotion.value = 0;
+          _fallbackMotion.duration = const Duration(milliseconds: 1100);
+          _fallbackMotion.repeat(reverse: true);
       }
       if (mounted) {
         setState(() {
@@ -152,6 +200,21 @@ class _Avatar3DViewState extends State<Avatar3DView>
         setState(() => _viewerMessage = 'No se pudo aplicar estado 3D: $error');
       }
     }
+  }
+
+  void _syncCamera() {
+    if (!widget.thirdPerson || !_controller.onModelLoaded.value) return;
+    if (_lastCameraHeading != null &&
+        (widget.heading - _lastCameraHeading!).abs() < 0.08) {
+      return;
+    }
+    _controller.setCameraTarget(0, 0, 0);
+    _controller.setCameraOrbit(
+      (180 - widget.heading * 180 / math.pi) % 360,
+      78,
+      2.8,
+    );
+    _lastCameraHeading = widget.heading;
   }
 
   String? _animationForAction() {
@@ -174,6 +237,7 @@ class _Avatar3DViewState extends State<Avatar3DView>
 
   @override
   void dispose() {
+    _viewerMountTimeout?.cancel();
     if (_controller.onModelLoaded.value) _controller.stopAnimation();
     _fallbackMotion.dispose();
     super.dispose();
@@ -188,26 +252,48 @@ class _Avatar3DViewState extends State<Avatar3DView>
         final verticalOffset = switch (widget.action) {
           AvatarActionState.running => math.sin(phase) * 2.5,
           AvatarActionState.jumping =>
-            -math.sin(_fallbackMotion.value * math.pi) * 9,
+            -math.sin(_fallbackMotion.value * math.pi) * 24,
           AvatarActionState.firing =>
             -math.sin(_fallbackMotion.value * math.pi) * 2,
-          AvatarActionState.crouching => 5.0,
-          AvatarActionState.idle => 0.0,
+          AvatarActionState.crouching => 7 + math.sin(phase) * 0.8,
+          AvatarActionState.idle => math.sin(phase) * 1.2,
         };
-        return Transform.translate(
-          offset: Offset(0, verticalOffset),
-          child: Transform.scale(
-            scaleY: widget.action == AvatarActionState.crouching ? 0.86 : 1,
-            child: child,
+        final horizontalOffset = widget.action == AvatarActionState.running
+            ? math.sin(phase) * 2.2
+            : 0.0;
+        final lean = widget.action == AvatarActionState.running
+            ? math.sin(phase) * 0.035
+            : widget.action == AvatarActionState.firing
+            ? math.sin(phase) * 0.02
+            : 0.0;
+        return Transform.rotate(
+          angle: lean,
+          child: Transform.translate(
+            offset: Offset(horizontalOffset, verticalOffset),
+            child: Transform.scale(
+              scaleX: widget.action == AvatarActionState.running
+                  ? 1 + math.cos(phase) * 0.02
+                  : 1,
+              scaleY: widget.action == AvatarActionState.crouching
+                  ? 0.78
+                  : widget.action == AvatarActionState.idle
+                  ? 1 + math.cos(phase) * 0.008
+                  : 1,
+              child: child,
+            ),
           ),
         );
       },
       child: Container(
         height: widget.height,
         decoration: BoxDecoration(
-          color: AppColors.surfaceElevated,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppColors.neonCyan.withValues(alpha: 0.35)),
+          color: widget.showFrame
+              ? AppColors.surfaceElevated
+              : Colors.transparent,
+          borderRadius: widget.showFrame ? BorderRadius.circular(20) : null,
+          border: widget.showFrame
+              ? Border.all(color: AppColors.neonCyan.withValues(alpha: 0.35))
+              : null,
         ),
         clipBehavior: Clip.antiAlias,
         child: FutureBuilder<void>(
@@ -235,17 +321,82 @@ class _Avatar3DViewState extends State<Avatar3DView>
                 Flutter3DViewer(
                   controller: _controller,
                   src: widget.loadout.baseModelAsset,
-                  onLoad: (_) => _syncLoadout(),
-                  onError: (error) {
+                  progressBarColor: AppColors.neonCyan,
+                  onProgress: (progress) {
                     if (mounted) {
                       setState(
-                        () => _viewerMessage =
-                            'No se pudo renderizar el modelo: $error',
+                        () => _viewerProgress = progress
+                            .clamp(0.0, 1.0)
+                            .toDouble(),
                       );
                     }
                   },
+                  onLoad: (_) {
+                    _viewerMountTimeout?.cancel();
+                    if (mounted) {
+                      setState(() {
+                        _viewerLoaded = true;
+                        _viewerProgress = 1;
+                        _viewerMessage = null;
+                      });
+                    }
+                    unawaited(_syncLoadout());
+                    _syncCamera();
+                  },
+                  onError: (error) {
+                    _viewerMountTimeout?.cancel();
+                    if (mounted) {
+                      setState(() {
+                        _viewerLoaded = false;
+                        _viewerMessage =
+                            'No se pudo renderizar el modelo: $error';
+                      });
+                    }
+                  },
                 ),
-                if (_viewerMessage != null)
+                if (!_viewerLoaded)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: ColoredBox(
+                        color: AppColors.background.withValues(alpha: 0.88),
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_viewerMessage == null)
+                                  CircularProgressIndicator(
+                                    value: _viewerProgress > 0
+                                        ? _viewerProgress
+                                        : null,
+                                    color: AppColors.neonCyan,
+                                  )
+                                else
+                                  const Icon(
+                                    Icons.view_in_ar,
+                                    color: AppColors.neonMagenta,
+                                    size: 28,
+                                  ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  _viewerMessage ??
+                                      'MONTANDO AVATAR 3D  ${(_viewerProgress * 100).round()}%',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: AppColors.textPrimary,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (_viewerMessage != null && _viewerLoaded)
                   Align(
                     alignment: Alignment.bottomCenter,
                     child: Container(
